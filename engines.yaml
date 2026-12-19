@@ -1,0 +1,31 @@
+schema_version: 1
+engines:
+  - id: freetoken
+    name: FreeToken
+    version: "0.2.5"
+    recipe:
+      kind: freetoken
+      min_driver: 580
+  - id: seppia
+    name: Seppia
+    version: "0.8.0"
+    recipe:
+      kind: seppia
+      compute_capabilities: ["8.6", "8.9", "12.0"]
+      archives:
+        - system: Linux
+          cuda: cu134
+          min_driver: 580
+          sha256: 11d24eec4afa692e0ddb234967bb1f893d4e14f01f2dff23169b180423289f9f
+        - system: Linux
+          cuda: cu128
+          min_driver: 570
+          sha256: 56a6e189c9324a03ea8a8fa3599124f73c20a436b8694b4e135dbb2918538ba7
+        - system: Windows
+          cuda: cu134
+          min_driver: 580
+          sha256: 8ee656bee05be03e6a7ae1a34e8ad539f78513ee4447de91fd1be2ef8576e5ea
+        - system: Windows
+          cuda: cu128
+          min_driver: 570
+          sha256: e80ba6ea4abc68c971e300d17c714b15abe4a7b5c28355cd2bc298798ae61884
