@@ -14,6 +14,9 @@ $env:UNSLOTH_ENGINE_REGISTRY = (Resolve-Path .\engines.yaml).Path
 
 In Studio, open **Settings → System → Inference engines** to install an available engine. Select it when loading a compatible model in chat. Restart Studio after updating the file.
 
+Use schema version 2 with the generic recipe runner. Update your configured file if it still uses schema version 1. Update installed engines in Studio after changing their recipes.
+Studio can restore a previous install when it matches the configured recipe.
+
 ## 🧩 Engine recipes
 
 | Engine | Managed installation | Model formats |
@@ -24,3 +27,42 @@ In Studio, open **Settings → System → Inference engines** to install an avai
 Both recipes use a single GPU. Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version. Seppia uses CUDA 13.4 archives on R580 or newer and CUDA 12.8 archives on earlier supported drivers.
 
 See the upstream model and platform requirements. [FreeToken install guide](https://github.com/FlashML-org/FreeToken/blob/main/docs/install.md) · [Seppia v0.8.0 release](https://github.com/sfumato-ai/seppia/releases/tag/v0.8.0)
+
+## 📝 Write a recipe
+
+Add an entry with an `id`, display `name`, `version`, accepted model `formats`, and one or more `variants`. Studio tries variants in file order and records the one it installs so later launches use the same variant. Optional `match` fields select an operating system, CPU architecture, Studio GPU platform, NVIDIA driver major version, and NVIDIA compute capabilities.
+
+- **Install** — Each variant can run an ordered list of `command` and `archive` steps. A command specifies `argv` and optional `env`. An archive specifies an HTTPS `url`, `sha256`, and one of `zip`, `tar`, `tar.gz`, `tar.bz2`, or `tar.xz`. Studio verifies the archive before unpacking it. Use a command step to check the installed executable when needed.
+- **Launch** — Set a shared `launch` command or override it in a variant. Its process must keep running, bind to the assigned loopback port, and expose an OpenAI-compatible chat endpoint. Set `auth_env` to the environment variable where Studio should pass its generated API key.
+- **Readiness** — Studio defaults to polling `/v1/models` for `data[0].id`. Set `path` and `ready_field` to use another endpoint and JSON field. An empty field uses HTTP 200 alone. Set `equals` to require a specific field value and `context_field` to read the server's chosen context size.
+- **Devices** — `gpu_selection: studio` passes masked device indices, `physical` passes the engine the physical GPU indices it needs to set its own mask, and `automatic` lets the process choose devices. Use `single_gpu: true` to reject a multi-GPU selection.
+- **Model compatibility** — Use `reject_quantizations` to exclude incompatible checkpoint methods.
+
+Use `${variable}` placeholders in arguments and environment values. Studio runs each argv element as a separate argument. Use `$$` when you need a literal dollar sign.
+
+| Commands | Available variables |
+| --- | --- |
+| Install and launch | `install_dir`, `python`, `version`, `exe_suffix` |
+| Install only | `uv`, `link_mode` |
+| Launch only | `work_dir`, `host`, `port`, `model_path`, `model_id`, `context`, `gpu_id`, `gpu_ids` |
+
+Only configure registry files you trust. Recipe commands run with Studio’s local permissions when an engine is installed or loaded.
+
+This example checks a server that is already on Studio's `PATH` and starts it using its own flags.
+
+```yaml
+schema_version: 2
+engines:
+  - id: local-chat-server
+    name: Local Chat Server
+    version: "1.0"
+    formats: [gguf]
+    gpu_selection: automatic
+    launch:
+      argv: [local-chat-server, --port, "${port}", --bind, "${host}", --model, "${model_path}"]
+    variants:
+      - id: system
+        install:
+          - kind: command
+            argv: [local-chat-server, --version]
+```

@@ -1,31 +1,131 @@
-schema_version: 1
+schema_version: 2
 engines:
   - id: freetoken
     name: FreeToken
     version: "0.2.5"
-    recipe:
-      kind: freetoken
-      min_driver: 580
+    formats: [safetensors]
+    reject_quantizations: [bitsandbytes]
+    gpu_selection: physical
+    single_gpu: true
+    launch:
+      argv:
+        - "${install_dir}/venv/bin/ft"
+        - serve
+        - --model
+        - "${model_path}"
+        - --served-model-name
+        - "${model_id}"
+        - --host
+        - "${host}"
+        - --port
+        - "${port}"
+        - --gpu
+        - "${gpu_id}"
+        - --max-seq-len-override
+        - "${context}"
+      env:
+        FREETOKEN_HOME: "${install_dir}"
+      auth_env: FREETOKEN_API_KEY
+    variants:
+      - id: linux-nvidia
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+        install:
+          - kind: command
+            argv: ["${uv}", venv, --python, "3.12", "${install_dir}/venv"]
+          - kind: command
+            argv:
+              - "${uv}"
+              - pip
+              - install
+              - --link-mode
+              - "${link_mode}"
+              - --python
+              - "${install_dir}/venv/bin/python"
+              - "freetoken[accel]==${version}"
+          - kind: command
+            argv: ["${install_dir}/venv/bin/ft", --version]
   - id: seppia
     name: Seppia
     version: "0.8.0"
-    recipe:
-      kind: seppia
-      compute_capabilities: ["8.6", "8.9", "12.0"]
-      archives:
-        - system: Linux
-          cuda: cu134
-          min_driver: 580
-          sha256: 11d24eec4afa692e0ddb234967bb1f893d4e14f01f2dff23169b180423289f9f
-        - system: Linux
-          cuda: cu128
-          min_driver: 570
-          sha256: 56a6e189c9324a03ea8a8fa3599124f73c20a436b8694b4e135dbb2918538ba7
-        - system: Windows
-          cuda: cu134
-          min_driver: 580
-          sha256: 8ee656bee05be03e6a7ae1a34e8ad539f78513ee4447de91fd1be2ef8576e5ea
-        - system: Windows
-          cuda: cu128
-          min_driver: 570
-          sha256: e80ba6ea4abc68c971e300d17c714b15abe4a7b5c28355cd2bc298798ae61884
+    formats: [safetensors, exl3, gguf]
+    reject_quantizations: [bitsandbytes]
+    single_gpu: true
+    launch:
+      argv:
+        - "${install_dir}/bin/seppia${exe_suffix}"
+        - serve
+        - "${model_path}"
+        - --model-id
+        - "${model_id}"
+        - --host
+        - "${host}"
+        - --port
+        - "${port}"
+        - --device
+        - "${gpu_id}"
+        - --ctx
+        - "${context}"
+        - --cors-origin
+        - "off"
+      auth_env: SEPPIA_API_KEY
+    variants:
+      - id: linux-cu134
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+          nvidia_compute_capabilities: ["8.6", "8.9", "12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/sfumato-ai/seppia/releases/download/v0.8.0/seppia-linux-x86_64-cu134.tar.gz
+            format: tar.gz
+            sha256: 11d24eec4afa692e0ddb234967bb1f893d4e14f01f2dff23169b180423289f9f
+          - kind: command
+            argv: ["${install_dir}/bin/seppia", --version]
+      - id: linux-cu128
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.6", "8.9", "12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/sfumato-ai/seppia/releases/download/v0.8.0/seppia-linux-x86_64-cu128.tar.gz
+            format: tar.gz
+            sha256: 56a6e189c9324a03ea8a8fa3599124f73c20a436b8694b4e135dbb2918538ba7
+          - kind: command
+            argv: ["${install_dir}/bin/seppia", --version]
+      - id: windows-cu134
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 580
+          nvidia_compute_capabilities: ["8.6", "8.9", "12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/sfumato-ai/seppia/releases/download/v0.8.0/seppia-windows-x86_64-cu134.zip
+            format: zip
+            sha256: 8ee656bee05be03e6a7ae1a34e8ad539f78513ee4447de91fd1be2ef8576e5ea
+          - kind: command
+            argv: ["${install_dir}/bin/seppia.exe", --version]
+      - id: windows-cu128
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.6", "8.9", "12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/sfumato-ai/seppia/releases/download/v0.8.0/seppia-windows-x86_64-cu128.zip
+            format: zip
+            sha256: e80ba6ea4abc68c971e300d17c714b15abe4a7b5c28355cd2bc298798ae61884
+          - kind: command
+            argv: ["${install_dir}/bin/seppia.exe", --version]
