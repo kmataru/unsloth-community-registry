@@ -1,0 +1,414 @@
+{
+  "$defs": {
+    "ArchiveStep": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "archive",
+          "title": "Kind",
+          "type": "string"
+        },
+        "url": {
+          "minLength": 1,
+          "pattern": "^[^\\x00]+$",
+          "title": "Url",
+          "type": "string"
+        },
+        "format": {
+          "enum": [
+            "zip",
+            "tar.gz",
+            "tar.xz",
+            "tar.bz2",
+            "tar"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "url",
+        "format",
+        "sha256"
+      ],
+      "title": "ArchiveStep",
+      "type": "object"
+    },
+    "CommandStep": {
+      "additionalProperties": false,
+      "properties": {
+        "argv": {
+          "items": {
+            "pattern": "^[^\\x00]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[A-Za-z_][A-Za-z0-9_]*$": {
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            }
+          },
+          "title": "Env",
+          "type": "object"
+        },
+        "kind": {
+          "const": "command",
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "argv",
+        "kind"
+      ],
+      "title": "CommandStep",
+      "type": "object"
+    },
+    "EngineEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        },
+        "formats": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Formats",
+          "type": "array"
+        },
+        "reject_quantizations": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]{0,62}$",
+            "type": "string"
+          },
+          "title": "Reject Quantizations",
+          "type": "array"
+        },
+        "gpu_selection": {
+          "default": "studio",
+          "enum": [
+            "studio",
+            "physical",
+            "automatic"
+          ],
+          "title": "Gpu Selection",
+          "type": "string"
+        },
+        "single_gpu": {
+          "default": false,
+          "title": "Single Gpu",
+          "type": "boolean"
+        },
+        "readiness": {
+          "$ref": "#/$defs/Readiness"
+        },
+        "launch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "variants": {
+          "items": {
+            "$ref": "#/$defs/RecipeVariant"
+          },
+          "minItems": 1,
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "version",
+        "formats",
+        "variants"
+      ],
+      "title": "EngineEntry",
+      "type": "object"
+    },
+    "LaunchCommand": {
+      "additionalProperties": false,
+      "properties": {
+        "argv": {
+          "items": {
+            "pattern": "^[^\\x00]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Argv",
+          "type": "array"
+        },
+        "env": {
+          "additionalProperties": false,
+          "patternProperties": {
+            "^[A-Za-z_][A-Za-z0-9_]*$": {
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            }
+          },
+          "title": "Env",
+          "type": "object"
+        },
+        "auth_env": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Auth Env"
+        }
+      },
+      "required": [
+        "argv"
+      ],
+      "title": "LaunchCommand",
+      "type": "object"
+    },
+    "Readiness": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "default": "/v1/models",
+          "pattern": "^/[A-Za-z0-9._/-]*$",
+          "title": "Path",
+          "type": "string"
+        },
+        "ready_field": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ]
+          },
+          "title": "Ready Field",
+          "type": "array"
+        },
+        "equals": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equals"
+        },
+        "context_field": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "minimum": 0,
+                "type": "integer"
+              }
+            ]
+          },
+          "title": "Context Field",
+          "type": "array"
+        }
+      },
+      "title": "Readiness",
+      "type": "object"
+    },
+    "RecipeVariant": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "match": {
+          "$ref": "#/$defs/VariantMatch"
+        },
+        "install": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "archive": "#/$defs/ArchiveStep",
+                "command": "#/$defs/CommandStep"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/CommandStep"
+              },
+              {
+                "$ref": "#/$defs/ArchiveStep"
+              }
+            ]
+          },
+          "title": "Install",
+          "type": "array"
+        },
+        "launch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LaunchCommand"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "RecipeVariant",
+      "type": "object"
+    },
+    "VariantMatch": {
+      "additionalProperties": false,
+      "properties": {
+        "system": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "pattern": "^[^\\x00]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "System"
+        },
+        "architecture": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Architecture"
+        },
+        "gpu_platform": {
+          "anyOf": [
+            {
+              "enum": [
+                "cuda",
+                "rocm"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gpu Platform"
+        },
+        "min_nvidia_driver": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Nvidia Driver"
+        },
+        "nvidia_compute_capabilities": {
+          "items": {
+            "pattern": "^[0-9]+\\.[0-9]+$",
+            "type": "string"
+          },
+          "title": "Nvidia Compute Capabilities",
+          "type": "array"
+        }
+      },
+      "title": "VariantMatch",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "maximum": 2,
+      "minimum": 2,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "engines": {
+      "items": {
+        "$ref": "#/$defs/EngineEntry"
+      },
+      "title": "Engines",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "engines"
+  ],
+  "title": "Unsloth Studio inference registry (schema 2)",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Exported from Unsloth Studio's engine_registry._Registry at 5dae7b1a5b. Runtime cross-field checks are in validate_registry.py."
+}

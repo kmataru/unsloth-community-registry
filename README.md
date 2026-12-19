@@ -17,6 +17,19 @@ In Studio, open **Settings → System → Inference engines** to install an avai
 Use schema version 2 with the generic recipe runner. Update your configured file if it still uses schema version 1. Update installed engines in Studio after changing their recipes.
 Studio can restore a previous install when it matches the configured recipe.
 
+## ✅ Validate changes
+
+Run the schema validator with Python 3.11 or newer from the registry checkout.
+
+```bash
+python -m pip install -r requirements.txt
+python validate_registry.py engines.yaml
+```
+
+The validator checks YAML syntax, the schema, and recipe rules such as unique IDs, launch variables, and platform constraints. It exits with status 1 on an invalid file and reports the relevant field. GitHub Actions runs the validator and its tests on pushes and pull requests.
+
+`engines.schema.json` comes from Studio's `_Registry.model_json_schema()`, with closed environment key maps. Refresh the schema and the validator's cross-field checks together when Studio's recipe contract changes.
+
 ## 🧩 Engine recipes
 
 | Engine | Managed installation | Model formats |
