@@ -2,17 +2,9 @@
 
 ## ⚙️ Configure Studio
 
-Set `UNSLOTH_ENGINE_REGISTRY` to the absolute path of this checkout’s `engines.yaml` before starting Studio. Run the command for your shell from this checkout.
+Open **Settings → System → Community registries → Add registry** and enter this repository’s GitHub URL. To use a local checkout, add the folder containing `engines.yaml` under **Local registries** instead.
 
-```bash
-export UNSLOTH_ENGINE_REGISTRY="$PWD/engines.yaml"
-```
-
-```powershell
-$env:UNSLOTH_ENGINE_REGISTRY = (Resolve-Path .\engines.yaml).Path
-```
-
-In Studio, open **Settings → System → Inference engines** to install an available engine. Select it when loading a compatible model in chat. Restart Studio after updating the file.
+Install an engine in **Settings → System → More engines** and select it when loading a compatible model in chat. Use **Check for updates** in Settings to reread configured registries.
 
 Use schema version 2 with the generic recipe runner. Update your configured file if it still uses schema version 1. Update installed engines in Studio after changing their recipes.
 Studio can restore a previous install when it matches the configured recipe.
