@@ -7,6 +7,40 @@ engines:
     reject_quantizations: [bitsandbytes]
     gpu_selection: physical
     single_gpu: true
+    run_options:
+      - id: max_sequences
+        label: "Concurrent requests"
+        kind: "integer"
+        description: "Maximum requests served together."
+        minimum: 1
+        maximum: 1024
+        args: ["--max-running-requests","${value}"]
+      - id: prefill_chunk
+        label: "Prefill chunk tokens"
+        kind: "integer"
+        description: "Maximum prompt tokens processed in one chunk."
+        minimum: 1
+        maximum: 262144
+        args: ["--max-prefill-length","${value}"]
+      - id: max_output_tokens
+        label: "Default output tokens"
+        kind: "integer"
+        description: "Output budget for requests that do not specify a limit."
+        minimum: 1
+        maximum: 1048576
+        args: ["--max-output-tokens","${value}"]
+      - id: embedding_device
+        label: "Embedding storage"
+        kind: "choice"
+        description: "Host storage moves supported input embeddings to pinned system RAM."
+        choices: [{"value":"gpu","label":"GPU"},{"value":"host","label":"System RAM"}]
+        args: ["--embed-weights","${value}"]
+      - id: kv_cache_dtype
+        label: "KV cache type"
+        kind: "choice"
+        description: "8-bit KV formats need a supported model and BF16 compute."
+        choices: [{"value":"fp8_per_token_head","label":"FP8 per token and head"},{"value":"int8_per_token_head","label":"INT8 per token and head"}]
+        args: ["--kv-cache-dtype","${value}"]
     launch:
       argv:
         - "${install_dir}/venv/bin/ft"
@@ -98,6 +132,52 @@ engines:
     formats: [safetensors, exl3, gguf]
     reject_quantizations: [bitsandbytes]
     single_gpu: true
+    run_options:
+      - id: max_sequences
+        label: "Concurrent requests"
+        kind: "integer"
+        description: "Maximum batch slots. Leave blank for automatic sizing."
+        minimum: 1
+        maximum: 64
+        args: ["--max-batch","${value}"]
+      - id: prefill_chunk
+        label: "Prefill chunk tokens"
+        kind: "integer"
+        description: "Prompt tokens processed per prefill chunk."
+        minimum: 1
+        maximum: 262144
+        args: ["--prefill-chunk","${value}"]
+      - id: kv_cache_dtype
+        label: "KV cache type"
+        kind: "choice"
+        description: "Set the KV cache precision independently of model weights."
+        choices: [{"value":"bf16","label":"BF16"},{"value":"fp8","label":"FP8"},{"value":"int8","label":"INT8"},{"value":"k8v4","label":"K8V4"},{"value":"int4","label":"INT4"},{"value":"tq4","label":"TQ4"},{"value":"tq3","label":"TQ3"}]
+        args: ["--quant","kv=${value}"]
+      - id: vram_reserve
+        label: "VRAM reserve (MiB)"
+        kind: "integer"
+        description: "Keep this much GPU memory available for other work."
+        minimum: 0
+        maximum: 262144
+        args: ["--vram-reserve-mib","${value}"]
+      - id: embedding_device
+        label: "Embedding storage"
+        kind: "choice"
+        description: "Choose whether to keep input embeddings in pinned system RAM."
+        choices: [{"value":"on","label":"System RAM"},{"value":"off","label":"GPU"}]
+        args: ["--embed-host","${value}"]
+      - id: vision_mode
+        label: "Vision tower"
+        kind: "choice"
+        description: "Choose how a compatible model loads its image encoder."
+        choices: [{"value":"off","label":"Off"},{"value":"on","label":"On"},{"value":"resident","label":"Keep in VRAM"},{"value":"dynamic","label":"Stream on demand"}]
+        args: ["--vision","${value}"]
+      - id: cuda_graphs
+        label: "CUDA graphs"
+        kind: "choice"
+        description: "Choose whether to capture and replay CUDA graphs."
+        choices: [{"value":"on","label":"On"},{"value":"off","label":"Off"}]
+        args: ["--cuda-graphs","${value}"]
     launch:
       argv:
         - "${install_dir}/bin/seppia${exe_suffix}"
@@ -179,6 +259,32 @@ engines:
     formats: [safetensors, gguf]
     reject_quantizations: [bitsandbytes, awq, gptq]
     single_gpu: true
+    run_options:
+      - id: max_sequences
+        label: "Concurrent sequences"
+        kind: "integer"
+        description: "Maximum sequences scheduled together. The KV cache grows with this limit."
+        minimum: 1
+        maximum: 32
+        default: 1
+      - id: prefill_chunk
+        label: "Prefill chunk tokens"
+        kind: "integer"
+        description: "Largest prompt chunk read in a single step."
+        minimum: 1
+        maximum: 262144
+      - id: batch_tokens
+        label: "Batched tokens"
+        kind: "integer"
+        description: "Maximum prompt and decode tokens scheduled together."
+        minimum: 1
+        maximum: 262144
+      - id: prefix_cache
+        label: "Cached prefixes"
+        kind: "integer"
+        description: "Number of completed prefixes to retain. Set to zero to disable."
+        minimum: 0
+        maximum: 1024
     launch:
       argv:
         - "${python}"
@@ -195,7 +301,8 @@ engines:
           import sys
           from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-          binary, weights, host, port, context = sys.argv[1:]
+          binary, weights, host, port, context, settings = sys.argv[1:]
+          settings = json.loads(settings)
           # Studio sends the selected model ID. mistral.rs routes its single model as "default".
           key = "Bearer " + os.environ.pop("STUDIO_MISTRALRS_API_KEY")
           with socket.socket() as reservation:
@@ -264,12 +371,20 @@ engines:
               server.timeout = 0.5
               model_arg = "-f" if weights.lower().endswith(".gguf") else "-m"
               context = int(context) or 4096
+              sequences = settings.get("max_sequences", 1)
               # Bound the cache to Studio's context and leave GPU memory for generation.
               argv = [
                   binary, "serve", model_arg, weights, "--host", host, "--port", str(upstream_port),
-                  "--no-ui", "--max-seqs", "1", "--max-model-len", str(context),
-                  "--kv-cache", f"{context}tokens",
+                  "--no-ui", "--max-seqs", str(sequences), "--max-model-len", str(context),
+                  "--kv-cache", f"{context * sequences}tokens",
               ]
+              for key, flag in (
+                  ("prefill_chunk", "--max-prefill-chunk-tokens"),
+                  ("batch_tokens", "--max-num-batched-tokens"),
+                  ("prefix_cache", "--prefix-cache-n"),
+              ):
+                  if key in settings:
+                      argv.extend((flag, str(settings[key])))
               child = subprocess.Popen(argv, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
               try:
                   while child.poll() is None:
@@ -288,6 +403,7 @@ engines:
         - "${host}"
         - "${port}"
         - "${context}"
+        - "${run_options}"
       auth_env: STUDIO_MISTRALRS_API_KEY
     variants:
       - id: linux-cuda-sm80
@@ -440,6 +556,61 @@ engines:
     version: "b12974-nariv1"
     formats: [gguf]
     single_gpu: true
+    run_options:
+      - id: gpu_layers
+        label: "GPU layers"
+        kind: "integer"
+        description: "Number of layers to offload. Set to zero for CPU inference."
+        minimum: 0
+        maximum: 999
+        args: ["--n-gpu-layers","${value}"]
+        default: 999
+      - id: batch_size
+        label: "Prompt batch tokens"
+        kind: "integer"
+        description: "Logical prompt batch size."
+        minimum: 1
+        maximum: 262144
+        args: ["--batch-size","${value}"]
+      - id: micro_batch_size
+        label: "Prompt microbatch tokens"
+        kind: "integer"
+        description: "Physical prompt batch size."
+        minimum: 1
+        maximum: 262144
+        args: ["--ubatch-size","${value}"]
+      - id: threads
+        label: "CPU threads"
+        kind: "integer"
+        description: "Threads to use for CPU generation work."
+        minimum: 1
+        maximum: 1024
+        args: ["--threads","${value}"]
+      - id: parallel_requests
+        label: "Concurrent requests"
+        kind: "integer"
+        description: "Number of parallel server slots."
+        minimum: 1
+        maximum: 64
+        args: ["--parallel","${value}"]
+      - id: flash_attention
+        label: "Flash Attention"
+        kind: "choice"
+        description: "Choose whether to use Flash Attention on supported hardware."
+        choices: [{"value":"auto","label":"Auto"},{"value":"on","label":"On"},{"value":"off","label":"Off"}]
+        args: ["--flash-attn","${value}"]
+      - id: cache_type_k
+        label: "Key cache type"
+        kind: "choice"
+        description: "Precision of the attention key cache."
+        choices: [{"value":"f16","label":"FP16"},{"value":"q8_0","label":"Q8_0"},{"value":"q4_0","label":"Q4_0"}]
+        args: ["--cache-type-k","${value}"]
+      - id: cache_type_v
+        label: "Value cache type"
+        kind: "choice"
+        description: "Quantized value caches require Flash Attention."
+        choices: [{"value":"f16","label":"FP16"},{"value":"q8_0","label":"Q8_0"},{"value":"q4_0","label":"Q4_0"}]
+        args: ["--cache-type-v","${value}"]
     launch:
       argv:
         - "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64/llama-server"
@@ -453,8 +624,6 @@ engines:
         - "${port}"
         - --ctx-size
         - "${context}"
-        - --n-gpu-layers
-        - "999"
         - --jinja
       env:
         LD_LIBRARY_PATH: "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64"
