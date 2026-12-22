@@ -435,3 +435,99 @@ engines:
             sha256: 748bace041e639576a2b034cc38e8d536de7135de96d34de6600cebc4bbd9cad
           - kind: command
             argv: ["${install_dir}/mistralrs", --version]
+  - id: nari-llama-cpp
+    name: nari-llama.cpp
+    version: "b12974-nariv1"
+    formats: [gguf]
+    single_gpu: true
+    launch:
+      argv:
+        - "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64/llama-server"
+        - --model
+        - "${model_path}"
+        - --alias
+        - "${model_id}"
+        - --host
+        - "${host}"
+        - --port
+        - "${port}"
+        - --ctx-size
+        - "${context}"
+        - --n-gpu-layers
+        - "999"
+        - --jinja
+      env:
+        LD_LIBRARY_PATH: "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64"
+      auth_env: LLAMA_API_KEY
+    variants:
+      - id: linux-cuda
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.0", "8.6", "8.9", "9.0", "12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/nari-labs/nari-llama.cpp/releases/download/b12974-nariv1/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64.tar.gz
+            format: tar.gz
+            sha256: 621f0c0832b48366062cc4a0ed2a909feb7818c2d73cfdf753897f58b3b17ed0
+          - kind: archive
+            url: https://github.com/nari-labs/nari-llama.cpp/releases/download/b12974-nariv1/cudart-nari-llama.cpp-b12974-nariv1-linux-cuda-12.8-x64.tar.gz
+            format: tar.gz
+            sha256: dde91f278f98d7d8cffc072f610207e726813480cc08e7862c86a981e8b1c870
+          - kind: command
+            argv:
+              - "${python}"
+              - -I
+              - -c
+              - |
+                import sys
+                from pathlib import Path
+
+                runtimes, binaries = map(Path, sys.argv[1:])
+                for library in runtimes.iterdir():
+                    library.rename(binaries / library.name)
+                runtimes.rmdir()
+              - "${install_dir}/cudart-nari-llama.cpp-b12974-nariv1-linux-cuda-12.8-x64"
+              - "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64"
+          - kind: command
+            argv: ["${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64/llama-server", --version]
+            env:
+              LD_LIBRARY_PATH: "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64"
+      - id: windows-wsl-cuda
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.0", "8.6", "8.9", "9.0", "12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/nari-labs/nari-llama.cpp/releases/download/b12974-nariv1/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64.tar.gz
+            format: tar.gz
+            sha256: 621f0c0832b48366062cc4a0ed2a909feb7818c2d73cfdf753897f58b3b17ed0
+          - kind: archive
+            url: https://github.com/nari-labs/nari-llama.cpp/releases/download/b12974-nariv1/cudart-nari-llama.cpp-b12974-nariv1-linux-cuda-12.8-x64.tar.gz
+            format: tar.gz
+            sha256: dde91f278f98d7d8cffc072f610207e726813480cc08e7862c86a981e8b1c870
+          - kind: command
+            argv:
+              - "${python}"
+              - -I
+              - -c
+              - |
+                import sys
+                from pathlib import Path
+
+                runtimes, binaries = map(Path, sys.argv[1:])
+                for library in runtimes.iterdir():
+                    library.rename(binaries / library.name)
+                runtimes.rmdir()
+              - "${install_dir}/cudart-nari-llama.cpp-b12974-nariv1-linux-cuda-12.8-x64"
+              - "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64"
+          - kind: command
+            argv: ["${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64/llama-server", --version]
+            env:
+              LD_LIBRARY_PATH: "${install_dir}/nari-llama.cpp-b12974-nariv1-bin-linux-cuda-12.8-x64"

@@ -29,6 +29,7 @@ The validator checks YAML syntax, the schema, and recipe rules such as unique ID
 | FreeToken | Isolated Python environment on Linux or Windows x86-64 with NVIDIA driver R580 or newer | Compatible Safetensors checkpoints |
 | Seppia | Verified release archives on Linux or Windows x86-64 with NVIDIA compute capability 8.6, 8.9, or 12.0 and driver R570 or newer | Compatible Safetensors, EXL3, and GGUF checkpoints |
 | mistral.rs | Linux x86-64 or Windows x86-64 through WSL2 with supported NVIDIA GPUs and driver R570 or newer | Compatible Safetensors and GGUF checkpoints |
+| nari-llama.cpp | Linux x86-64 or Windows x86-64 through WSL2 with supported NVIDIA GPUs and driver R570 or newer | Standard GGUF and NariQ Qwen3.8 GGUF |
 
 The GPU recipes use a single GPU. Studio checks the registry’s version and recipe fields before exposing entries. Each engine has a unique ID and a pinned upstream version. Seppia uses CUDA 13.4 archives on R580 or newer and CUDA 12.8 archives on earlier supported drivers.
 
@@ -37,6 +38,8 @@ On Windows, Studio installs FreeToken’s native runtime and kernel-cache wheels
 See the upstream model and platform requirements. [FreeToken install guide](https://github.com/FlashML-org/FreeToken/blob/main/docs/install.md) · [Seppia v0.8.0 release](https://github.com/sfumato-ai/seppia/releases/tag/v0.8.0)
 
 mistral.rs CUDA recipes use compute capability 8.0, 8.6, 8.9, 9.0, or 12.0 with driver R570 or newer. The launch recipe forwards Studio’s requests to the single loaded model through an authenticated loopback endpoint. [mistral.rs v0.9.5 release](https://github.com/EricLBuehler/mistral.rs/releases/tag/v0.9.5)
+
+nari-llama.cpp uses the same compute capabilities and packages the matching CUDA 12.8 runtime. The NariQ Qwen4 model requires upstream’s separate launcher and paired model files. [nari-llama.cpp b12974-nariv1 release](https://github.com/nari-labs/nari-llama.cpp/releases/tag/b12974-nariv1)
 
 ## 📝 Write a recipe
 
