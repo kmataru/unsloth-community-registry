@@ -34,7 +34,10 @@ class RegistryValidationTests(unittest.TestCase):
         )
 
     def test_checked_in_registry_and_new_engine_are_valid(self):
-        self.assertEqual(validate_registry(ROOT / "engines.yaml"), 2)
+        registry = ROOT / "engines.yaml"
+        engines = yaml.safe_load(registry.read_text(encoding="utf-8"))["engines"]
+        self.assertEqual(validate_registry(registry), len(engines))
+        self.assertTrue({"freetoken", "seppia"} <= {entry["id"] for entry in engines})
         self.write(engine())
         self.assertEqual(validate_registry(self.path), 1)
 
@@ -102,6 +105,20 @@ class RegistryValidationTests(unittest.TestCase):
         self.write(entry)
         with self.assertRaisesRegex(ValueError, "comparison needs a ready_field"):
             validate_registry(self.path)
+
+    def test_wsl_variants_require_a_windows_x86_64_host(self):
+        entry = engine()
+        variant = entry["variants"][0]
+        variant["target"] = "wsl2"
+        variant["match"] = {"system": "Windows", "architecture": "x86_64"}
+        self.write(entry)
+        self.assertEqual(validate_registry(self.path), 1)
+        for system, arch in (("Linux", "x86_64"), ("Windows", "aarch64")):
+            with self.subTest(system=system, arch=arch):
+                variant["match"] = {"system": system, "architecture": arch}
+                self.write(entry)
+                with self.assertRaisesRegex(ValueError, "WSL2 requires"):
+                    validate_registry(self.path)
 
     def test_checks_archive_url_and_install_templates_without_running_them(self):
         entry = engine()

@@ -173,3 +173,265 @@ engines:
             sha256: e80ba6ea4abc68c971e300d17c714b15abe4a7b5c28355cd2bc298798ae61884
           - kind: command
             argv: ["${install_dir}/bin/seppia.exe", --version]
+  - id: mistralrs
+    name: mistral.rs
+    version: "0.9.5"
+    formats: [safetensors, gguf]
+    reject_quantizations: [bitsandbytes, awq, gptq]
+    single_gpu: true
+    launch:
+      argv:
+        - "${python}"
+        - -I
+        - -c
+        - |
+          import hmac
+          import http.client
+          import json
+          import os
+          import signal
+          import socket
+          import subprocess
+          import sys
+          from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+          binary, weights, host, port, context = sys.argv[1:]
+          # Studio sends the selected model ID. mistral.rs routes its single model as "default".
+          key = "Bearer " + os.environ.pop("STUDIO_MISTRALRS_API_KEY")
+          with socket.socket() as reservation:
+              reservation.bind((host, 0))
+              upstream_port = reservation.getsockname()[1]
+
+          class ServerHandler(BaseHTTPRequestHandler):
+              def authorized(self):
+                  authorized = hmac.compare_digest(self.headers.get("Authorization", "").encode(), key.encode())
+                  if not authorized:
+                      self.send_error(401)
+                  return authorized
+
+              def relay(self, body=None):
+                  connection = http.client.HTTPConnection(host, upstream_port, timeout=600)
+                  try:
+                      connection.request(self.command, self.path, body, {"Content-Type": "application/json"})
+                      response = connection.getresponse()
+                      self.send_response(response.status)
+                      self.send_header("Content-Type", response.getheader("Content-Type", "application/json"))
+                      self.end_headers()
+                      while chunk := response.read1(65536):
+                          self.wfile.write(chunk)
+                  except ConnectionRefusedError:
+                      self.send_error(503)
+                  except (BrokenPipeError, ConnectionResetError):
+                      pass
+                  finally:
+                      connection.close()
+
+              def do_GET(self):
+                  if self.path != "/v1/models":
+                      self.send_error(404)
+                      return
+                  if self.authorized():
+                      self.relay()
+
+              def do_POST(self):
+                  if self.path != "/v1/chat/completions":
+                      self.send_error(404)
+                      return
+                  if not self.authorized():
+                      return
+                  try:
+                      length = int(self.headers.get("Content-Length", "0"))
+                      if not 0 < length <= 50 * 1024 * 1024:
+                          self.send_error(413)
+                          return
+                      payload = json.loads(self.rfile.read(length))
+                      payload["model"] = "default"
+                  except (ValueError, TypeError):
+                      self.send_error(400)
+                      return
+                  self.relay(json.dumps(payload).encode())
+
+              def log_message(self, *_):
+                  pass
+
+          def stop(*_):
+              raise SystemExit(0)
+
+          signal.signal(signal.SIGTERM, stop)
+          if hasattr(signal, "SIGBREAK"):
+              signal.signal(signal.SIGBREAK, stop)
+          with ThreadingHTTPServer((host, int(port)), ServerHandler) as server:
+              server.timeout = 0.5
+              model_arg = "-f" if weights.lower().endswith(".gguf") else "-m"
+              context = int(context) or 4096
+              # Bound the cache to Studio's context and leave GPU memory for generation.
+              argv = [
+                  binary, "serve", model_arg, weights, "--host", host, "--port", str(upstream_port),
+                  "--no-ui", "--max-seqs", "1", "--max-model-len", str(context),
+                  "--kv-cache", f"{context}tokens",
+              ]
+              child = subprocess.Popen(argv, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+              try:
+                  while child.poll() is None:
+                      server.handle_request()
+              finally:
+                  if child.poll() is None:
+                      child.terminate()
+                      try:
+                          child.wait(timeout=5)
+                      except subprocess.TimeoutExpired:
+                          child.kill()
+                          child.wait()
+              sys.exit(child.returncode or 0)
+        - "${install_dir}/mistralrs"
+        - "${model_path}"
+        - "${host}"
+        - "${port}"
+        - "${context}"
+      auth_env: STUDIO_MISTRALRS_API_KEY
+    variants:
+      - id: linux-cuda-sm80
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.0"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm80-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: c27d7b94d981349866453e0048187cc770cbdd40dd3d21e81229601c95ba667a
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: linux-cuda-sm86
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.6"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm86-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: b41878c584d55b3eaa84fee519b8a5bcb88836a602674a62d2931272470875f4
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: linux-cuda-sm89
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.9"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm89-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: 17141ed28b8e4467852e5aa8d5ed829cfffe7cb1a03849bf0faee47e03e6a342
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: linux-cuda-sm90
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["9.0"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm90-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: 91b32d81fc94fc340307986ab426fe64310812487b855c6c244cd68fcc5ce1dc
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: linux-cuda-sm120
+        match:
+          system: Linux
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm120-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: 748bace041e639576a2b034cc38e8d536de7135de96d34de6600cebc4bbd9cad
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: windows-wsl-cuda-sm80
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.0"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm80-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: c27d7b94d981349866453e0048187cc770cbdd40dd3d21e81229601c95ba667a
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: windows-wsl-cuda-sm86
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.6"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm86-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: b41878c584d55b3eaa84fee519b8a5bcb88836a602674a62d2931272470875f4
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: windows-wsl-cuda-sm89
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["8.9"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm89-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: 17141ed28b8e4467852e5aa8d5ed829cfffe7cb1a03849bf0faee47e03e6a342
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: windows-wsl-cuda-sm90
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["9.0"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm90-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: 91b32d81fc94fc340307986ab426fe64310812487b855c6c244cd68fcc5ce1dc
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
+      - id: windows-wsl-cuda-sm120
+        target: wsl2
+        match:
+          system: Windows
+          architecture: x86_64
+          gpu_platform: cuda
+          min_nvidia_driver: 570
+          nvidia_compute_capabilities: ["12.0"]
+        install:
+          - kind: archive
+            url: https://github.com/EricLBuehler/mistral.rs/releases/download/v0.9.5/mistralrs-cuda128-sm120-x86_64-unknown-linux-gnu.tar.gz
+            format: tar.gz
+            sha256: 748bace041e639576a2b034cc38e8d536de7135de96d34de6600cebc4bbd9cad
+          - kind: command
+            argv: ["${install_dir}/mistralrs", --version]
